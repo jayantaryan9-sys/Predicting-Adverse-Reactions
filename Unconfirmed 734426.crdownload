@@ -1,0 +1,215 @@
+"""
+VaxGuard AI — Vaccine Adverse Reaction Predictor
+Upgraded ML Training Script — 10,000 Samples | 14 Features | 5 Models
+College Machine Learning Project
+"""
+
+import numpy as np
+import pandas as pd
+import pickle
+import os
+import json
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.metrics import (
+    accuracy_score, precision_score, recall_score,
+    f1_score, roc_auc_score, confusion_matrix, classification_report
+)
+
+np.random.seed(42)
+
+VACCINE_TYPES   = ['COVID-19 mRNA','COVID-19 Viral Vector','Influenza','Hepatitis B',
+                   'Hepatitis A','MMR','HPV','Typhoid','Yellow Fever','Meningococcal',
+                   'Pneumococcal','Varicella','Rabies','Japanese Encephalitis']
+ALLERGY_OPTIONS = ['None','Penicillin','Latex','Egg','Gelatin','Neomycin','Aspirin/NSAIDs','Multiple']
+MEDICAL_OPTIONS = ['None','Diabetes Type 1','Diabetes Type 2','Hypertension','Asthma',
+                   'COPD','Autoimmune','Heart Disease','Kidney Disease','Liver Disease',
+                   'HIV/AIDS','Cancer','Epilepsy','Obesity']
+BLOOD_GROUPS    = ['A+','A-','B+','B-','AB+','AB-','O+','O-']
+
+
+def generate_dataset(n=10000):
+    print(f"  Generating {n:,} patient records with 14 features...")
+    age             = np.random.randint(1, 90, n)
+    gender          = np.random.choice(['Male','Female','Other'], n, p=[0.48,0.49,0.03])
+    vaccine_type    = np.random.choice(VACCINE_TYPES, n)
+    allergy         = np.random.choice(ALLERGY_OPTIONS, n, p=[0.55,0.08,0.06,0.10,0.04,0.04,0.05,0.08])
+    medical_history = np.random.choice(MEDICAL_OPTIONS, n,
+                        p=[0.30,0.04,0.07,0.08,0.06,0.04,0.05,0.07,0.05,0.04,0.03,0.05,0.03,0.09])
+    prev_reaction   = np.random.choice([0,1], n, p=[0.78,0.22])
+    bmi             = np.round(np.random.normal(25,5.5,n).clip(14,50),1)
+    immunocomp      = np.random.choice([0,1], n, p=[0.83,0.17])
+    blood_group     = np.random.choice(BLOOD_GROUPS, n)
+    dose_number     = np.random.choice([1,2,3], n, p=[0.45,0.38,0.17])
+    smoking         = np.random.choice([0,1], n, p=[0.75,0.25])
+    alcohol         = np.random.choice([0,1], n, p=[0.65,0.35])
+    num_meds        = np.random.poisson(1.8,n).clip(0,12)
+    travel          = np.random.choice([0,1], n, p=[0.70,0.30])
+
+    risk = np.zeros(n)
+    risk += np.where(age>65, 0.22, 0)
+    risk += np.where(age<5,  0.18, 0)
+    risk += np.where((age>=5)&(age<=17), 0.05, 0)
+    risk += np.where(allergy!='None', 0.20, 0)
+    risk += np.where(allergy=='Multiple', 0.12, 0)
+    risk += np.where(medical_history!='None', 0.15, 0)
+    risk += np.where(np.isin(medical_history,['HIV/AIDS','Cancer','Autoimmune']), 0.10, 0)
+    risk += prev_reaction * 0.28
+    risk += immunocomp * 0.20
+    risk += np.where(bmi>35, 0.12, 0)
+    risk += np.where(bmi>40, 0.08, 0)
+    risk += smoking * 0.08
+    risk += alcohol * 0.06
+    risk += np.where(num_meds>5, 0.10, 0)
+    risk += np.where(dose_number==1, 0.05, 0)
+    risk += travel * 0.04
+
+    prob = np.clip(0.08 + risk*0.55, 0.05, 0.95)
+    adverse = (np.random.random(n) < prob).astype(int)
+
+    df = pd.DataFrame({
+        'age': age, 'gender': gender, 'vaccine_type': vaccine_type,
+        'allergy': allergy, 'medical_history': medical_history,
+        'previous_reaction': prev_reaction, 'bmi': bmi,
+        'immunocompromised': immunocomp, 'blood_group': blood_group,
+        'dose_number': dose_number, 'smoking_status': smoking,
+        'alcohol_use': alcohol, 'num_medications': num_meds,
+        'travel_history': travel, 'adverse_reaction': adverse
+    })
+    pos = adverse.sum()
+    print(f"  Positive (adverse): {pos:,} ({pos/n*100:.1f}%)  |  Negative: {n-pos:,} ({(n-pos)/n*100:.1f}%)")
+    return df
+
+
+def train():
+    print("\n" + "="*60)
+    print("  VaxGuard AI — ML Training Pipeline")
+    print("="*60)
+
+    print("\n[1/4] Dataset Generation")
+    df = generate_dataset(10000)
+    os.makedirs('artifacts', exist_ok=True)
+    df.to_csv('artifacts/dataset.csv', index=False)
+    print("  Saved: artifacts/dataset.csv")
+
+    print("\n[2/4] Encoding & Splitting")
+    le = {}
+    for col in ['gender','vaccine_type','allergy','medical_history','blood_group']:
+        le[col] = LabelEncoder()
+        df[f'{col}_enc'] = le[col].fit_transform(df[col])
+
+    features = [
+        'age','gender_enc','vaccine_type_enc','allergy_enc','medical_history_enc',
+        'previous_reaction','bmi','immunocompromised','blood_group_enc',
+        'dose_number','smoking_status','alcohol_use','num_medications','travel_history'
+    ]
+    X = df[features].values
+    y = df['adverse_reaction'].values
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+    scaler = StandardScaler()
+    X_tr_sc = scaler.fit_transform(X_tr)
+    X_te_sc = scaler.transform(X_te)
+    print(f"  Train: {len(X_tr):,}  |  Test: {len(X_te):,}  |  Features: {len(features)}")
+
+    print("\n[3/4] Training 5 Models")
+    model_defs = [
+        ('Random Forest',       RandomForestClassifier(n_estimators=200, max_depth=15, random_state=42), False),
+        ('Gradient Boosting',   GradientBoostingClassifier(n_estimators=150, learning_rate=0.1, max_depth=5, random_state=42), False),
+        ('Logistic Regression', LogisticRegression(max_iter=2000, C=1.0, random_state=42), True),
+        ('Decision Tree',       DecisionTreeClassifier(max_depth=10, min_samples_leaf=5, random_state=42), False),
+        ('K-Nearest Neighbors', KNeighborsClassifier(n_neighbors=9, weights='distance'), True),
+    ]
+
+    all_metrics = {}
+    trained = {}
+    for name, mdl, scaled in model_defs:
+        Xtr = X_tr_sc if scaled else X_tr
+        Xte = X_te_sc if scaled else X_te
+        mdl.fit(Xtr, y_tr)
+        yp = mdl.predict(Xte)
+        yprob = mdl.predict_proba(Xte)[:,1] if hasattr(mdl,'predict_proba') else None
+        cv = cross_val_score(mdl, Xtr, y_tr, cv=StratifiedKFold(5), scoring='accuracy')
+        auc = roc_auc_score(y_te, yprob) if yprob is not None else 0.0
+        cm = confusion_matrix(y_te, yp).tolist()
+        metrics = {
+            'accuracy':  round(accuracy_score(y_te,yp)*100,2),
+            'precision': round(precision_score(y_te,yp,zero_division=0)*100,2),
+            'recall':    round(recall_score(y_te,yp,zero_division=0)*100,2),
+            'f1_score':  round(f1_score(y_te,yp,zero_division=0)*100,2),
+            'auc_roc':   round(auc*100,2),
+            'cv_mean':   round(cv.mean()*100,2),
+            'cv_std':    round(cv.std()*100,2),
+            'confusion_matrix': cm,
+        }
+        all_metrics[name] = metrics
+        trained[name] = (mdl, scaled)
+        print(f"  {name:<26} Acc={metrics['accuracy']}%  F1={metrics['f1_score']}%  AUC={metrics['auc_roc']}%  CV={metrics['cv_mean']}±{metrics['cv_std']}%")
+
+    print("\n[4/4] Saving Artifacts")
+    best_name = max(all_metrics, key=lambda k: all_metrics[k]['f1_score'])
+    best_mdl, best_scaled = trained[best_name]
+    print(f"  Best model (by F1): {best_name}")
+
+    # Feature importance
+    if hasattr(best_mdl, 'feature_importances_'):
+        imp_raw = dict(zip(features, best_mdl.feature_importances_))
+    else:
+        imp_raw = {f: 1/len(features) for f in features}
+    label_map = {
+        'age':'Age','gender_enc':'Gender','vaccine_type_enc':'Vaccine Type',
+        'allergy_enc':'Allergy','medical_history_enc':'Medical History',
+        'previous_reaction':'Previous Reaction','bmi':'BMI',
+        'immunocompromised':'Immunocompromised','blood_group_enc':'Blood Group',
+        'dose_number':'Dose Number','smoking_status':'Smoking',
+        'alcohol_use':'Alcohol Use','num_medications':'Medications Count',
+        'travel_history':'Travel History'
+    }
+    feat_imp = {label_map.get(k,k): round(v*100,2) for k,v in imp_raw.items()}
+    feat_imp = dict(sorted(feat_imp.items(), key=lambda x: -x[1]))
+
+    # Age distribution stats
+    bins = [(0,17,'0–17'),(18,35,'18–35'),(36,50,'36–50'),(51,65,'51–65'),(66,100,'65+')]
+    age_dist = {}
+    for lo,hi,lbl in bins:
+        mask = (df['age']>=lo)&(df['age']<=hi)
+        age_dist[lbl] = {'total':int(mask.sum()), 'adverse':int(df.loc[mask,'adverse_reaction'].sum())}
+
+    # Vaccine adverse rate
+    vacc_rate = (df.groupby('vaccine_type')['adverse_reaction']
+                   .agg(['sum','count'])
+                   .assign(rate=lambda d: (d['sum']/d['count']*100).round(1))['rate']
+                   .to_dict())
+
+    dataset_stats = {
+        'total': len(df), 'train': len(X_tr), 'test': len(X_te),
+        'positive': int(df['adverse_reaction'].sum()),
+        'negative': int((df['adverse_reaction']==0).sum()),
+        'features': len(features),
+        'vaccine_types': len(VACCINE_TYPES),
+    }
+
+    with open('artifacts/model.pkl','wb') as f:        pickle.dump(best_mdl, f)
+    with open('artifacts/scaler.pkl','wb') as f:       pickle.dump(scaler, f)
+    with open('artifacts/encoders.pkl','wb') as f:     pickle.dump(le, f)
+    with open('artifacts/metrics.pkl','wb') as f:      pickle.dump(all_metrics, f)
+    with open('artifacts/best_model_name.pkl','wb') as f: pickle.dump(best_name, f)
+    with open('artifacts/feature_importance.pkl','wb') as f: pickle.dump(feat_imp, f)
+    with open('artifacts/features_list.pkl','wb') as f: pickle.dump(features, f)
+    with open('artifacts/dataset_stats.pkl','wb') as f: pickle.dump(dataset_stats, f)
+    with open('artifacts/age_dist.pkl','wb') as f:     pickle.dump(age_dist, f)
+    with open('artifacts/vacc_rate.pkl','wb') as f:    pickle.dump(vacc_rate, f)
+    with open('artifacts/best_scaled.pkl','wb') as f:  pickle.dump(best_scaled, f)
+    enc_classes = {col: list(enc.classes_) for col,enc in le.items()}
+    with open('artifacts/encoder_classes.json','w') as f: json.dump(enc_classes, f)
+
+    print("\n" + "="*60)
+    print(f"  DONE — Best: {best_name}")
+    print(f"  Accuracy={all_metrics[best_name]['accuracy']}%  F1={all_metrics[best_name]['f1_score']}%  AUC={all_metrics[best_name]['auc_roc']}%")
+    print("="*60+"\n")
+
+if __name__ == '__main__':
+    train()

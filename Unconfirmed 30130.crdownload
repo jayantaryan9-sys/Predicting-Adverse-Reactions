@@ -1,0 +1,217 @@
+"""
+VaxGuard AI — Upgraded Flask Backend
+5 endpoints | Confusion matrix | Age dist | Vaccine rates | History log
+"""
+
+from flask import Flask, request, jsonify, send_from_directory
+import pickle, json, os, datetime
+import numpy as np
+
+app = Flask(__name__)
+BASE = os.path.dirname(os.path.abspath(__file__))
+ART  = os.path.join(BASE, 'artifacts')
+
+def load(fname):
+    with open(os.path.join(ART, fname), 'rb') as f:
+        return pickle.load(f)
+
+model        = load('model.pkl')
+scaler       = load('scaler.pkl')
+encoders     = load('encoders.pkl')
+all_metrics  = load('metrics.pkl')
+best_name    = load('best_model_name.pkl')
+feat_imp     = load('feature_importance.pkl')
+features     = load('features_list.pkl')
+ds_stats     = load('dataset_stats.pkl')
+age_dist     = load('age_dist.pkl')
+vacc_rate    = load('vacc_rate.pkl')
+best_scaled  = load('best_scaled.pkl')
+
+with open(os.path.join(ART, 'encoder_classes.json')) as f:
+    enc_classes = json.load(f)
+
+HISTORY_FILE = os.path.join(ART, 'history.json')
+prediction_log = []
+
+# Load history from file if it exists
+if os.path.exists(HISTORY_FILE):
+    try:
+        with open(HISTORY_FILE, 'r') as f:
+            prediction_log = json.load(f)
+            print(f" Loaded {len(prediction_log)} history entries.")
+    except Exception as e:
+        print(f" Error loading history: {e}")
+
+def save_history():
+    try:
+        with open(HISTORY_FILE, 'w') as f:
+            json.dump(prediction_log, f)
+    except Exception as e:
+        print(f" Error saving history: {e}")
+
+VACCINE_TYPES   = enc_classes.get('vaccine_type', [])
+ALLERGY_OPTIONS = enc_classes.get('allergy', [])
+MEDICAL_OPTIONS = enc_classes.get('medical_history', [])
+BLOOD_GROUPS    = enc_classes.get('blood_group', [])
+
+@app.after_request
+def cors(r):
+    r.headers['Access-Control-Allow-Origin']  = '*'
+    r.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+    r.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+    return r
+
+# ── OPTIONS passthrough ──────────────────────────────────────────────────────
+@app.route('/<path:p>', methods=['OPTIONS'])
+def options_p(p): return jsonify({}), 200
+
+# ── 0. Serve Frontend ────────────────────────────────────────────────────────
+@app.route('/')
+def index():
+    return send_from_directory(BASE, 'index.html')
+
+# ── 1. Dropdown options ──────────────────────────────────────────────────────
+@app.route('/options')
+def options_route():
+    return jsonify({
+        'vaccines': VACCINE_TYPES,
+        'allergies': ALLERGY_OPTIONS,
+        'medical_history': MEDICAL_OPTIONS,
+        'blood_groups': BLOOD_GROUPS,
+        'genders': ['Male', 'Female', 'Other'],
+        'dose_numbers': [1, 2, 3],
+    })
+
+# ── 2. Model info / dashboard ────────────────────────────────────────────────
+@app.route('/model-info')
+def model_info():
+    return jsonify({
+        'best_model': best_name,
+        'metrics': all_metrics,
+        'feature_importance': feat_imp,
+        'dataset_stats': ds_stats,
+        'age_distribution': age_dist,
+        'vaccine_adverse_rate': vacc_rate,
+        'features': features,
+    })
+
+# ── 3. Prediction ────────────────────────────────────────────────────────────
+@app.route('/predict', methods=['POST'])
+def predict():
+    data = request.get_json()
+    if not data:
+        return jsonify({'error': 'No JSON body'}), 400
+    try:
+        age      = int(data['age'])
+        gender   = data['gender']
+        vtype    = data['vaccine_type']
+        allergy  = data['allergy']
+        med_hist = data['medical_history']
+        prev_r   = int(data['previous_reaction'])
+        bmi      = float(data['bmi'])
+        immuno   = int(data['immunocompromised'])
+        blood    = data.get('blood_group', 'O+')
+        dose     = int(data.get('dose_number', 1))
+        smoking  = int(data.get('smoking_status', 0))
+        alcohol  = int(data.get('alcohol_use', 0))
+        num_meds = int(data.get('num_medications', 0))
+        travel   = int(data.get('travel_history', 0))
+
+        def enc(col, val):
+            le = encoders[col]
+            if val not in le.classes_:
+                val = le.classes_[0]
+            return le.transform([val])[0]
+
+        row = np.array([[
+            age, enc('gender',gender), enc('vaccine_type',vtype),
+            enc('allergy',allergy), enc('medical_history',med_hist),
+            prev_r, bmi, immuno, enc('blood_group',blood),
+            dose, smoking, alcohol, num_meds, travel
+        ]])
+
+        X = scaler.transform(row) if best_scaled else row
+        pred  = model.predict(X)[0]
+        proba = model.predict_proba(X)[0]
+        risk  = round(proba[1]*100, 1)
+        safe  = round(proba[0]*100, 1)
+
+        if risk < 25:
+            level, color = 'Low', 'green'
+            advice = ('Low adverse-reaction risk detected. Proceed with vaccination under standard '
+                      'protocol. Monitor for 15–30 minutes post-injection.')
+        elif risk < 55:
+            level, color = 'Moderate', 'yellow'
+            advice = ('Moderate risk detected. Consult your physician before vaccination. '
+                      'Extended 30–60 minute observation period is recommended.')
+        else:
+            level, color = 'High', 'red'
+            advice = ('High risk detected. Specialist consultation is strongly advised before '
+                      'proceeding. Consider allergy panel and pre-medication protocol.')
+
+        risk_factors = []
+        if age > 65:   risk_factors.append({'label': 'Age > 65 (elderly)', 'weight': 'high'})
+        if age < 5:    risk_factors.append({'label': 'Age < 5 (infant)', 'weight': 'high'})
+        if allergy != 'None': risk_factors.append({'label': f'Allergy: {allergy}', 'weight': 'high'})
+        if med_hist != 'None': risk_factors.append({'label': f'Condition: {med_hist}', 'weight': 'medium'})
+        if prev_r:     risk_factors.append({'label': 'Prior adverse vaccine reaction', 'weight': 'high'})
+        if immuno:     risk_factors.append({'label': 'Immunocompromised', 'weight': 'high'})
+        if bmi > 35:   risk_factors.append({'label': f'Obesity (BMI {bmi})', 'weight': 'medium'})
+        if smoking:    risk_factors.append({'label': 'Active smoker', 'weight': 'low'})
+        if alcohol:    risk_factors.append({'label': 'Regular alcohol use', 'weight': 'low'})
+        if num_meds > 5: risk_factors.append({'label': f'{num_meds} concurrent medications', 'weight': 'medium'})
+        if dose == 1:  risk_factors.append({'label': 'First dose (higher uncertainty)', 'weight': 'low'})
+        if travel:     risk_factors.append({'label': 'Recent international travel', 'weight': 'low'})
+
+        protective = []
+        if not prev_r and not immuno and allergy == 'None' and med_hist == 'None':
+            protective.append('No significant comorbidities')
+        if 5 <= age <= 50:  protective.append('Age within lower-risk range')
+        if bmi < 25:        protective.append('Healthy BMI')
+        if not smoking:     protective.append('Non-smoker')
+        if dose > 1:        protective.append(f'Dose {dose} (prior tolerance shown)')
+
+        entry = {
+            'timestamp': datetime.datetime.now().isoformat(),
+            'age': age, 'vaccine': vtype, 'risk': risk, 'level': level,
+        }
+        prediction_log.append(entry)
+        if len(prediction_log) > 50:
+            prediction_log.pop(0)
+        
+        save_history()
+
+        return jsonify({
+            'prediction': int(pred),
+            'adverse_reaction': bool(pred),
+            'risk_percent': risk,
+            'safe_percent': safe,
+            'risk_level': level,
+            'risk_color': color,
+            'advice': advice,
+            'risk_factors': risk_factors,
+            'protective_factors': protective,
+            'model_used': best_name,
+            'confidence': round(max(proba)*100, 1),
+        })
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+# ── 4. Prediction history ────────────────────────────────────────────────────
+@app.route('/history')
+def history():
+    return jsonify({'history': list(reversed(prediction_log[-20:]))})
+
+# ── 5. Dataset sample ────────────────────────────────────────────────────────
+@app.route('/dataset-sample')
+def dataset_sample():
+    import pandas as pd
+    csv = os.path.join(ART, 'dataset.csv')
+    df  = pd.read_csv(csv, nrows=10)
+    return jsonify({'sample': df.to_dict(orient='records'), 'columns': list(df.columns)})
+
+if __name__ == '__main__':
+    print(f"\n VaxGuard AI Backend — {best_name} loaded")
+    print(f" Serving on http://localhost:5001\n")
+    app.run(debug=True, port=5001)

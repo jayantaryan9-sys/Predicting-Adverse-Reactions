@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>VaxGuard AI — Vaccine Adverse Reaction Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Serif+Display:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#050d1a;--surface:#0b1829;--card:#0f2035;--card2:#132640;
+  --border:rgba(0,200,180,.12);--border2:rgba(255,255,255,.06);
+  --teal:#00c8b4;--teal2:#00a896;--mint:#02e8cc;
+  --text:#d8eef0;--muted:#6b9ea6;--dim:#3a6570;
+  --green:#02C39A;--yellow:#f9c74f;--red:#ef4060;
+  --white:#fff;
+  --font:'Space Grotesk',sans-serif;
+  --serif:'DM Serif Display',serif;
+  --mono:'JetBrains Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;
+  background:radial-gradient(ellipse 70% 55% at 15% 10%,rgba(0,180,160,.09) 0%,transparent 65%),
+             radial-gradient(ellipse 55% 45% at 88% 85%,rgba(0,168,150,.06) 0%,transparent 60%),
+             radial-gradient(ellipse 40% 40% at 50% 50%,rgba(2,232,204,.03) 0%,transparent 70%);
+  pointer-events:none;z-index:0}
+
+.container{max-width:1280px;margin:0 auto;padding:0 24px;position:relative;z-index:1}
+
+/* ── NAV ── */
+nav{padding:20px 0;border-bottom:1px solid var(--border);backdrop-filter:blur(10px);
+    position:sticky;top:0;z-index:100;background:rgba(5,13,26,.85)}
+.nav-inner{display:flex;align-items:center;justify-content:space-between}
+.logo-wrap{display:flex;align-items:center;gap:12px}
+.logo-box{width:42px;height:42px;background:linear-gradient(135deg,var(--teal2),var(--mint));
+          border-radius:10px;display:flex;align-items:center;justify-content:center;
+          font-size:20px;box-shadow:0 0 20px rgba(0,200,180,.3)}
+.logo-wrap h1{font-family:var(--serif);font-size:21px;color:var(--white);letter-spacing:-.3px}
+.logo-wrap span{font-size:11px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;display:block;margin-top:1px}
+.nav-pills{display:flex;gap:6px}
+.pill{padding:7px 16px;border-radius:100px;font-size:12px;cursor:pointer;
+      border:1px solid var(--border2);color:var(--muted);background:transparent;
+      font-family:var(--font);transition:.2s;letter-spacing:.3px}
+.pill:hover,.pill.active{background:rgba(0,200,180,.1);border-color:var(--teal);color:var(--teal)}
+
+/* ── TABS ── */
+.tab-pane{display:none}.tab-pane.active{display:block}
+
+/* ── HERO ── */
+.hero{padding:60px 0 44px;text-align:center;animation:fadeUp .6s ease both}
+.hero-chip{display:inline-flex;align-items:center;gap:8px;
+           background:rgba(0,200,180,.07);border:1px solid rgba(0,200,180,.2);
+           color:var(--mint);padding:7px 18px;border-radius:100px;font-size:12px;
+           font-family:var(--mono);letter-spacing:.5px;margin-bottom:24px}
+.hero h2{font-family:var(--serif);font-size:clamp(30px,5vw,56px);line-height:1.12;
+         max-width:720px;margin:0 auto 18px;color:var(--white)}
+.hero h2 em{font-style:italic;color:var(--teal)}
+.hero p{color:var(--muted);font-size:16px;max-width:580px;margin:0 auto;line-height:1.75}
+
+/* ── STAT STRIP ── */
+.stat-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:44px;
+            animation:fadeUp .6s .1s ease both}
+.scard{background:var(--card);border:1px solid var(--border);border-radius:16px;
+       padding:20px 22px;text-align:center;transition:.3s}
+.scard:hover{border-color:rgba(0,200,180,.35);transform:translateY(-2px)}
+.scard-num{font-family:var(--serif);font-size:30px;color:var(--teal);display:block;line-height:1}
+.scard-lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:5px}
+
+/* ── MAIN GRID ── */
+.main-grid{display:grid;grid-template-columns:1fr 400px;gap:22px;margin-bottom:44px;
+           animation:fadeUp .6s .15s ease both}
+@media(max-width:960px){.main-grid{grid-template-columns:1fr}.stat-strip{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.stat-strip{grid-template-columns:1fr}}
+
+/* ── FORM CARD ── */
+.fcard{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:30px}
+.fcard-hdr{margin-bottom:24px}
+.fcard-hdr h3{font-family:var(--serif);font-size:22px;color:var(--white);margin-bottom:5px}
+.fcard-hdr p{font-size:13px;color:var(--muted)}
+.section-sep{display:flex;align-items:center;gap:10px;margin:22px 0 16px}
+.section-sep span{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--teal);
+                  font-weight:600;white-space:nowrap}
+.section-sep hr{flex:1;border:none;border-top:1px solid var(--border2)}
+
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fg{display:flex;flex-direction:column;gap:7px}
+.fg.full{grid-column:1/-1}
+label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim)}
+input,select{
+  background:var(--card2);border:1px solid var(--border2);border-radius:10px;
+  padding:11px 13px;color:var(--text);font-family:var(--font);font-size:14px;
+  outline:none;transition:.2s;width:100%}
+input:focus,select:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(0,200,180,.12)}
+select option{background:#0f2035}
+.range-wrap{position:relative}
+input[type=range]{-webkit-appearance:none;appearance:none;height:6px;
+  background:linear-gradient(90deg,var(--teal) var(--pct,50%),var(--card2) var(--pct,50%));
+  border-radius:100px;padding:0;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;
+  background:var(--teal);border-radius:50%;box-shadow:0 0 8px rgba(0,200,180,.5)}
+.range-val{position:absolute;right:0;top:-22px;font-family:var(--mono);font-size:11px;color:var(--teal)}
+
+.toggle-row{display:flex;background:var(--card2);border:1px solid var(--border2);
+            border-radius:10px;overflow:hidden}
+.toggle-row input[type=radio]{display:none}
+.toggle-row label{flex:1;text-align:center;padding:10px 8px;cursor:pointer;font-size:12px;
+                  font-weight:500;letter-spacing:.3px;color:var(--muted);transition:.2s;
+                  text-transform:none;letter-spacing:0}
+.toggle-row input:checked+label{background:linear-gradient(135deg,var(--teal2),var(--teal));
+                                 color:var(--white)}
+
+.predict-btn{width:100%;padding:15px;margin-top:22px;
+  background:linear-gradient(135deg,var(--teal2),var(--mint));
+  border:none;border-radius:12px;color:var(--white);font-family:var(--font);
+  font-size:15px;font-weight:700;cursor:pointer;letter-spacing:.5px;
+  box-shadow:0 8px 28px rgba(0,200,180,.28);transition:.2s;
+  display:flex;align-items:center;justify-content:center;gap:10px}
+.predict-btn:hover{transform:translateY(-2px);box-shadow:0 12px 36px rgba(0,200,180,.38)}
+.predict-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;
+      border-radius:50%;animation:spin .7s linear infinite;display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.err-msg{background:rgba(239,64,96,.1);border:1px solid rgba(239,64,96,.25);color:#ff7a92;
+         border-radius:10px;padding:11px 14px;font-size:12px;margin-top:12px;display:none;line-height:1.5}
+
+/* ── RESULT STACK ── */
+.rstack{display:flex;flex-direction:column;gap:18px}
+
+.rcard{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px;
+       opacity:0;transform:translateY(10px);transition:.4s}
+.rcard.show{opacity:1;transform:translateY(0)}
+
+/* empty state */
+.empty{text-align:center;padding:44px 20px}
+.empty .eico{font-size:44px;opacity:.3;margin-bottom:14px}
+.empty h4{font-family:var(--serif);font-size:17px;color:var(--muted);margin-bottom:6px}
+.empty p{font-size:12px;color:var(--muted);opacity:.6;line-height:1.6}
+
+/* risk header */
+.risk-hdr{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+.risk-ico{width:54px;height:54px;border-radius:14px;font-size:24px;
+          display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.risk-ico.green{background:rgba(2,195,154,.15);box-shadow:0 0 16px rgba(2,195,154,.15)}
+.risk-ico.yellow{background:rgba(249,199,79,.12)}
+.risk-ico.red{background:rgba(239,64,96,.12);box-shadow:0 0 16px rgba(239,64,96,.1)}
+.risk-title{font-family:var(--serif);font-size:20px;color:var(--white)}
+.risk-sub{font-size:11px;color:var(--muted);margin-top:3px;font-family:var(--mono)}
+
+/* gauge */
+.gauge-wrap{display:flex;align-items:center;gap:20px;margin-bottom:18px}
+.gauge-svg-wrap{position:relative;flex-shrink:0}
+.gauge-svg-wrap svg{display:block}
+.gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;
+               align-items:center;justify-content:center}
+.gauge-pct{font-family:var(--serif);font-size:26px;color:var(--white);line-height:1}
+.gauge-lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-top:2px}
+.gauge-bars{flex:1}
+.brow{margin-bottom:12px}
+.brow-lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:5px}
+.brow-lbl span:last-child{font-family:var(--mono);color:var(--text)}
+.btrack{height:7px;background:rgba(255,255,255,.05);border-radius:100px;overflow:hidden}
+.bfill{height:100%;border-radius:100px;transition:width .9s cubic-bezier(.34,1.56,.64,1)}
+
+/* advice */
+.advice{background:rgba(0,200,180,.06);border:1px solid rgba(0,200,180,.13);
+        border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.7;color:var(--text)}
+
+/* factors */
+.factors-wrap{margin-top:16px}
+.factors-wrap h5{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;
+                 color:var(--muted);margin-bottom:10px;font-weight:700}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;
+      border-radius:100px;font-size:11px;margin:0 5px 6px 0}
+.chip.risk{background:rgba(239,64,96,.1);border:1px solid rgba(239,64,96,.2);color:#ff8899}
+.chip.protect{background:rgba(2,195,154,.1);border:1px solid rgba(2,195,154,.2);color:var(--green)}
+.chip.warn{background:rgba(249,199,79,.1);border:1px solid rgba(249,199,79,.2);color:var(--yellow)}
+
+/* confidence badge */
+.conf-row{display:flex;justify-content:space-between;align-items:center;
+          background:var(--card2);border-radius:10px;padding:10px 14px;margin-top:14px;font-size:12px}
+.conf-row span:first-child{color:var(--muted)}
+.conf-val{font-family:var(--mono);color:var(--teal);font-size:13px;font-weight:600}
+
+/* ── MODEL DASHBOARD CARD ── */
+.dcard{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px}
+.dcard h3{font-family:var(--serif);font-size:18px;color:var(--white);margin-bottom:18px}
+.sec-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1.8px;
+         color:var(--teal);margin-bottom:12px}
+.model-row{display:flex;align-items:center;justify-content:space-between;
+           padding:9px 0;border-bottom:1px solid var(--border2);font-size:13px}
+.model-row:last-child{border-bottom:none}
+.model-name{color:var(--text)}
+.model-name.best::after{content:'⭐ Best';font-size:10px;background:rgba(0,200,180,.15);
+  color:var(--teal);padding:2px 7px;border-radius:100px;margin-left:8px;font-family:var(--mono)}
+.m-badges{display:flex;gap:6px}
+.mbadge{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:6px;
+        background:rgba(0,200,180,.08);color:var(--teal)}
+.mbadge.acc{background:rgba(0,168,150,.1)}
+.mbadge.f1{background:rgba(2,232,204,.08)}
+
+.hr{border:none;border-top:1px solid var(--border2);margin:18px 0}
+
+/* feat importance bars */
+.firow{display:flex;align-items:center;gap:10px;margin-bottom:9px;font-size:11px}
+.firow .fname{width:120px;text-align:right;color:var(--muted);flex-shrink:0;font-size:10px}
+.fitrack{flex:1;height:5px;background:rgba(255,255,255,.05);border-radius:100px;overflow:hidden}
+.fifill{height:100%;background:linear-gradient(90deg,var(--teal2),var(--mint));border-radius:100px;
+        transition:width 1s ease}
+.fipct{width:34px;font-family:var(--mono);font-size:10px;color:var(--muted)}
+
+/* ── ANALYTICS SECTION ── */
+.analytics{margin-bottom:52px;animation:fadeUp .6s .2s ease both}
+.analytics > h3{font-family:var(--serif);font-size:26px;text-align:center;margin-bottom:6px;color:var(--white)}
+.analytics > p{text-align:center;color:var(--muted);font-size:13px;margin-bottom:30px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media(max-width:800px){.grid3{grid-template-columns:1fr}}
+
+/* bar chart */
+.bchart{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.bchart-row{display:flex;align-items:center;gap:8px;font-size:11px}
+.bchart-lbl{width:80px;flex-shrink:0;color:var(--muted);text-align:right;font-size:10px}
+.bchart-track{flex:1;height:18px;background:rgba(255,255,255,.04);border-radius:6px;overflow:hidden;position:relative}
+.bchart-fill{height:100%;border-radius:6px;display:flex;align-items:center;padding-left:8px;
+             font-family:var(--mono);font-size:10px;color:rgba(255,255,255,.7);
+             transition:width 1.2s ease;white-space:nowrap}
+.bchart-pct{font-family:var(--mono);font-size:10px;color:var(--muted)}
+
+/* mini table */
+.mtable{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+.mtable th{text-align:left;padding:6px 8px;font-size:10px;text-transform:uppercase;
+           letter-spacing:1px;color:var(--muted);border-bottom:1px solid var(--border2)}
+.mtable td{padding:7px 8px;border-bottom:1px solid var(--border2);color:var(--text)}
+.mtable tr:last-child td{border-bottom:none}
+.mtable td:last-child{font-family:var(--mono);color:var(--teal);text-align:right}
+
+/* confusion matrix */
+.cm-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.cm-cell{border-radius:10px;padding:14px;text-align:center}
+.cm-cell .cn{font-family:var(--serif);font-size:26px;display:block;line-height:1}
+.cm-cell .cl{font-size:10px;color:var(--muted);margin-top:4px;letter-spacing:.5px}
+.cm-tp{background:rgba(2,195,154,.12);border:1px solid rgba(2,195,154,.2)}
+.cm-tn{background:rgba(2,195,154,.08);border:1px solid rgba(2,195,154,.15)}
+.cm-fp{background:rgba(249,199,79,.08);border:1px solid rgba(249,199,79,.15)}
+.cm-fn{background:rgba(239,64,96,.08);border:1px solid rgba(239,64,96,.15)}
+.cm-axis-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px;padding:0 2px}
+.cm-axis-lbl{font-size:10px;text-align:center;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+
+/* ── HOW IT WORKS ── */
+.how{margin-bottom:52px}
+.how h3{font-family:var(--serif);font-size:26px;text-align:center;margin-bottom:6px;color:var(--white)}
+.how>p{text-align:center;color:var(--muted);font-size:13px;margin-bottom:30px}
+.pipeline{display:grid;grid-template-columns:repeat(5,1fr);gap:0;position:relative}
+.pipeline::before{content:'';position:absolute;top:28px;left:10%;right:10%;
+                   height:2px;background:linear-gradient(90deg,var(--teal2),var(--mint));
+                   opacity:.25;z-index:0}
+@media(max-width:720px){.pipeline{grid-template-columns:1fr 1fr;}.pipeline::before{display:none}}
+.pstep{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;
+       text-align:center;padding:0 10px}
+.pstep-num{width:56px;height:56px;border-radius:16px;
+           background:linear-gradient(135deg,var(--card2),var(--card));
+           border:1px solid var(--border);display:flex;align-items:center;
+           justify-content:center;font-size:22px;margin-bottom:12px;
+           box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.pstep h4{font-size:13px;font-weight:600;color:var(--white);margin-bottom:5px}
+.pstep p{font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ── HISTORY TAB ── */
+.hist-table{width:100%;border-collapse:collapse;font-size:13px}
+.hist-table th{padding:10px 14px;text-align:left;font-size:10px;text-transform:uppercase;
+               letter-spacing:1px;color:var(--muted);border-bottom:1px solid var(--border2)}
+.hist-table td{padding:11px 14px;border-bottom:1px solid var(--border2)}
+.hist-table tr:hover td{background:rgba(0,200,180,.04)}
+.risk-badge{padding:3px 10px;border-radius:100px;font-size:11px;font-family:var(--mono)}
+.rb-low{background:rgba(2,195,154,.12);color:var(--green)}
+.rb-moderate{background:rgba(249,199,79,.12);color:var(--yellow)}
+.rb-high{background:rgba(239,64,96,.12);color:var(--red)}
+.empty-hist{text-align:center;padding:48px;color:var(--muted);font-size:13px}
+
+/* ── DATASET TAB ── */
+.ds-table-wrap{overflow-x:auto}
+.ds-table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
+.ds-table th{padding:9px 12px;text-align:left;font-size:10px;text-transform:uppercase;
+             letter-spacing:.8px;color:var(--muted);border-bottom:1px solid var(--border2);
+             background:var(--card2);position:sticky;top:0}
+.ds-table td{padding:9px 12px;border-bottom:1px solid var(--border2);font-family:var(--mono);font-size:11px}
+.ds-table tr:hover td{background:rgba(0,200,180,.04)}
+.adv-yes{color:var(--red);font-weight:600}
+.adv-no{color:var(--green)}
+
+/* ── FOOTER ── */
+footer{border-top:1px solid var(--border);padding:28px 0;text-align:center;
+       color:var(--muted);font-size:12px}
+footer strong{color:var(--teal)}
+
+/* ── ANIMATIONS ── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+
+/* Scroll to top */
+.back-to-top{position:fixed;bottom:28px;right:28px;width:40px;height:40px;
+             background:linear-gradient(135deg,var(--teal2),var(--mint));
+             border-radius:10px;display:flex;align-items:center;justify-content:center;
+             cursor:pointer;border:none;color:white;font-size:16px;
+             box-shadow:0 4px 16px rgba(0,200,180,.3);opacity:0;transition:.3s;z-index:99}
+.back-to-top.visible{opacity:1}
+</style>
+</head>
+<body>
+
+<nav>
+ <div class="container nav-inner">
+  <div class="logo-wrap">
+   <div class="logo-box">💉</div>
+   <div>
+    <h1>VaxGuard AI</h1>
+    <span>Adverse Reaction Prediction System</span>
+   </div>
+  </div>
+  <div class="nav-pills">
+   <button class="pill active" onclick="showTab('predict')">🔬 Predict</button>
+   <button class="pill" onclick="showTab('analytics')">📊 Analytics</button>
+   <button class="pill" onclick="showTab('history')">🕓 History</button>
+   <button class="pill" onclick="showTab('dataset')">🗃 Dataset</button>
+  </div>
+ </div>
+</nav>
+
+<div class="container">
+
+<!-- ────────── PREDICT TAB ────────── -->
+<div id="tab-predict" class="tab-pane active">
+
+ <section class="hero">
+  <div class="hero-chip">🧬 10,000 Patient Records &nbsp;·&nbsp; 14 Features &nbsp;·&nbsp; 5 ML Models</div>
+  <h2>Predict <em>Adverse Reactions</em><br/>to Vaccines Using Patient Data</h2>
+  <p>A full-stack machine learning system that analyses patient data to assess vaccine adverse reaction risk — from data generation to real-time prediction.</p>
+ </section>
+
+ <div class="stat-strip">
+  <div class="scard"><span class="scard-num" id="s-dataset">10,000</span><span class="scard-lbl">Training Samples</span></div>
+  <div class="scard"><span class="scard-num" id="s-features">14</span><span class="scard-lbl">Input Features</span></div>
+  <div class="scard"><span class="scard-num" id="s-models">5</span><span class="scard-lbl">Models Compared</span></div>
+  <div class="scard"><span class="scard-num" id="s-accuracy">—</span><span class="scard-lbl">Best Accuracy</span></div>
+ </div>
+
+ <div class="main-grid">
+
+  <!-- FORM -->
+  <div class="fcard">
+   <div class="fcard-hdr">
+    <h3>Patient Information</h3>
+    <p>Complete all fields for accurate prediction. 14 clinical parameters used.</p>
+   </div>
+
+   <!-- Basic Info -->
+   <div class="section-sep"><span>Basic Info</span><hr/></div>
+   <div class="fgrid">
+    <div class="fg"><label>Age (years)</label><input id="age" type="number" min="1" max="100" value="35" placeholder="e.g. 45"/></div>
+    <div class="fg"><label>BMI</label>
+     <div class="range-wrap">
+      <span class="range-val" id="bmiVal">24.0</span>
+      <input id="bmi" type="range" min="14" max="50" step="0.5" value="24" oninput="updateRange('bmi','bmiVal',' kg/m²')" style="--pct:27%"/>
+     </div>
+    </div>
+    <div class="fg full"><label>Gender</label>
+     <div class="toggle-row">
+      <input type="radio" name="gender" id="gM" value="Male" checked/><label for="gM">Male</label>
+      <input type="radio" name="gender" id="gF" value="Female"/><label for="gF">Female</label>
+      <input type="radio" name="gender" id="gO" value="Other"/><label for="gO">Other</label>
+     </div>
+    </div>
+    <div class="fg"><label>Blood Group</label>
+     <select id="blood_group">
+      <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+      <option>AB+</option><option>AB-</option><option selected>O+</option><option>O-</option>
+     </select>
+    </div>
+    <div class="fg"><label>No. of Medications</label>
+     <input id="num_medications" type="number" min="0" max="20" value="0" placeholder="0"/>
+    </div>
+   </div>
+
+   <!-- Vaccine Info -->
+   <div class="section-sep"><span>Vaccine Details</span><hr/></div>
+   <div class="fgrid">
+    <div class="fg full"><label>Vaccine Type</label>
+     <select id="vaccine_type">
+      <option>COVID-19 mRNA</option><option>COVID-19 Viral Vector</option>
+      <option>Influenza</option><option>Hepatitis B</option><option>Hepatitis A</option>
+      <option>MMR</option><option>HPV</option><option>Typhoid</option>
+      <option>Yellow Fever</option><option>Meningococcal</option>
+      <option>Pneumococcal</option><option>Varicella</option>
+      <option>Rabies</option><option>Japanese Encephalitis</option>
+     </select>
+    </div>
+    <div class="fg full"><label>Dose Number</label>
+     <div class="toggle-row">
+      <input type="radio" name="dose" id="d1" value="1" checked/><label for="d1">1st Dose</label>
+      <input type="radio" name="dose" id="d2" value="2"/><label for="d2">2nd Dose</label>
+      <input type="radio" name="dose" id="d3" value="3"/><label for="d3">3rd Dose</label>
+     </div>
+    </div>
+   </div>
+
+   <!-- Medical History -->
+   <div class="section-sep"><span>Medical History</span><hr/></div>
+   <div class="fgrid">
+    <div class="fg full"><label>Known Allergies</label>
+     <select id="allergy">
+      <option>None</option><option>Penicillin</option><option>Latex</option>
+      <option>Egg</option><option>Gelatin</option><option>Neomycin</option>
+      <option>Aspirin/NSAIDs</option><option>Multiple</option>
+     </select>
+    </div>
+    <div class="fg full"><label>Pre-existing Medical Condition</label>
+     <select id="medical_history">
+      <option>None</option><option>Diabetes Type 1</option><option>Diabetes Type 2</option>
+      <option>Hypertension</option><option>Asthma</option><option>COPD</option>
+      <option>Autoimmune</option><option>Heart Disease</option><option>Kidney Disease</option>
+      <option>Liver Disease</option><option>HIV/AIDS</option><option>Cancer</option>
+      <option>Epilepsy</option><option>Obesity</option>
+     </select>
+    </div>
+   </div>
+
+   <!-- Lifestyle -->
+   <div class="section-sep"><span>Lifestyle & Clinical Flags</span><hr/></div>
+   <div class="fgrid">
+    <div class="fg"><label>Previous Vaccine Reaction?</label>
+     <div class="toggle-row">
+      <input type="radio" name="prev" id="pN" value="0" checked/><label for="pN">No</label>
+      <input type="radio" name="prev" id="pY" value="1"/><label for="pY">Yes</label>
+     </div>
+    </div>
+    <div class="fg"><label>Immunocompromised?</label>
+     <div class="toggle-row">
+      <input type="radio" name="immuno" id="iN" value="0" checked/><label for="iN">No</label>
+      <input type="radio" name="immuno" id="iY" value="1"/><label for="iY">Yes</label>
+     </div>
+    </div>
+    <div class="fg"><label>Smoking Status</label>
+     <div class="toggle-row">
+      <input type="radio" name="smoke" id="sN" value="0" checked/><label for="sN">Non-smoker</label>
+      <input type="radio" name="smoke" id="sY" value="1"/><label for="sY">Smoker</label>
+     </div>
+    </div>
+    <div class="fg"><label>Alcohol Use</label>
+     <div class="toggle-row">
+      <input type="radio" name="alco" id="aN" value="0" checked/><label for="aN">No</label>
+      <input type="radio" name="alco" id="aY" value="1"/><label for="aY">Regular</label>
+     </div>
+    </div>
+    <div class="fg full"><label>Recent International Travel?</label>
+     <div class="toggle-row">
+      <input type="radio" name="travel" id="tN" value="0" checked/><label for="tN">No recent travel</label>
+      <input type="radio" name="travel" id="tY" value="1"/><label for="tY">Yes, past 3 months</label>
+     </div>
+    </div>
+   </div>
+
+   <button class="predict-btn" id="pBtn" onclick="doPred()">
+    <div class="spin" id="spin"></div>
+    <span id="btnTxt">🔬 Run Prediction</span>
+   </button>
+   <div class="err-msg" id="errMsg">⚡ Demo mode — Flask server not running. Showing simulated prediction based on risk scoring.</div>
+  </div>
+
+  <!-- RESULT STACK -->
+  <div class="rstack">
+   <!-- Result card -->
+   <div class="rcard" id="rcard">
+    <div class="empty">
+     <div class="eico">🧬</div>
+     <h4>Awaiting Input</h4>
+     <p>Fill patient data and click<br/>"Run Prediction" to analyse.</p>
+    </div>
+   </div>
+
+   <!-- Model stats card -->
+   <div class="dcard rcard show" id="modelCard">
+    <h3>📊 Model Comparison</h3>
+    <div class="sec-lbl">Accuracy &amp; F1 Scores</div>
+    <div id="modelRows"><div style="color:var(--muted);font-size:12px">Loading from server…</div></div>
+    <div class="hr"></div>
+    <div class="sec-lbl">Feature Importance</div>
+    <div id="featImp"><div style="color:var(--muted);font-size:12px">Loading…</div></div>
+   </div>
+  </div>
+
+ </div><!-- main-grid -->
+
+ <!-- Pipeline -->
+ <section class="how" id="how">
+  <h3>ML Pipeline Workflow</h3>
+  <p>End-to-end flow from raw data to prediction</p>
+  <div class="pipeline">
+   <div class="pstep" data-step="1"><div class="pstep-num">📦</div><h4>Data Collection</h4><p>10,000 patient records with 14 clinical and demographic features generated.</p></div>
+   <div class="pstep" data-step="2"><div class="pstep-num">🧹</div><h4>Preprocessing</h4><p>Label encoding, standard scaling, stratified 80/20 train-test split.</p></div>
+   <div class="pstep" data-step="3"><div class="pstep-num">🤖</div><h4>Model Training</h4><p>5 algorithms trained and compared with 5-fold cross-validation.</p></div>
+   <div class="pstep" data-step="4"><div class="pstep-num">🏆</div><h4>Model Selection</h4><p>Best model selected by F1-score to handle class imbalance properly.</p></div>
+   <div class="pstep" data-step="5"><div class="pstep-num">🎯</div><h4>Prediction</h4><p>Flask API serves real-time risk assessment with advice and factor analysis.</p></div>
+  </div>
+ </section>
+
+</div><!-- tab-predict -->
+
+<!-- ────────── ANALYTICS TAB ────────── -->
+<div id="tab-analytics" class="tab-pane">
+ <section class="hero" style="padding:40px 0 30px">
+  <div class="hero-chip">📊 Dataset Insights & Model Metrics</div>
+  <h2>Data <em>Analytics</em> Dashboard</h2>
+  <p>Explore model performance metrics, dataset distributions, and vaccine risk profiles.</p>
+ </section>
+ <section class="analytics">
+  <div class="grid3">
+
+   <!-- Confusion Matrix -->
+   <div class="dcard">
+    <h3>🎯 Confusion Matrix</h3>
+    <div class="sec-lbl" id="cmModelName">Best Model</div>
+    <div class="cm-axis-row"><span class="cm-axis-lbl">Pred: No</span><span class="cm-axis-lbl">Pred: Yes</span></div>
+    <div class="cm-grid" id="cmGrid">
+     <div class="cm-cell cm-tn"><span class="cn" id="cmTN">—</span><span class="cl">True Negative</span></div>
+     <div class="cm-cell cm-fp"><span class="cn" id="cmFP">—</span><span class="cl">False Positive</span></div>
+     <div class="cm-cell cm-fn"><span class="cn" id="cmFN">—</span><span class="cl">False Negative</span></div>
+     <div class="cm-cell cm-tp"><span class="cn" id="cmTP">—</span><span class="cl">True Positive</span></div>
+    </div>
+    <div class="hr"></div>
+    <div class="sec-lbl">Precision / Recall / F1</div>
+    <div id="prf" style="font-size:12px;color:var(--muted)">Loading…</div>
+   </div>
+
+   <!-- Age vs Adverse Rate -->
+   <div class="dcard">
+    <h3>👶→👴 Age Group Risk</h3>
+    <div class="sec-lbl">Adverse Rate by Age</div>
+    <div class="bchart" id="ageChart"><div style="color:var(--muted);font-size:12px">Loading…</div></div>
+   </div>
+
+   <!-- Vaccine adverse rate -->
+   <div class="dcard">
+    <h3>💉 Vaccine Risk Profile</h3>
+    <div class="sec-lbl">Adverse Reaction Rate (%)</div>
+    <div class="bchart" id="vaccChart"><div style="color:var(--muted);font-size:12px">Loading…</div></div>
+   </div>
+
+   <!-- All model metrics table -->
+   <div class="dcard" style="grid-column:1/-1">
+    <h3>🤖 Full Model Metrics Comparison</h3>
+    <div style="overflow-x:auto">
+    <table class="mtable" id="fullMetrics">
+     <thead><tr>
+      <th>Model</th><th>Accuracy</th><th>Precision</th><th>Recall</th>
+      <th>F1 Score</th><th>AUC-ROC</th><th>CV Mean</th><th>CV Std</th>
+     </tr></thead>
+     <tbody><tr><td colspan="8" style="color:var(--muted)">Loading…</td></tr></tbody>
+    </table>
+    </div>
+   </div>
+
+   <!-- Dataset stats -->
+   <div class="dcard" style="grid-column:1/-1">
+    <h3>📁 Dataset Overview</h3>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px" id="dsStats">
+     <div style="color:var(--muted);font-size:12px">Loading…</div>
+    </div>
+   </div>
+
+  </div><!-- grid3 -->
+ </section>
+</div><!-- tab-analytics -->
+
+<!-- ────────── HISTORY TAB ────────── -->
+<div id="tab-history" class="tab-pane">
+ <section class="hero" style="padding:40px 0 30px">
+  <div class="hero-chip">🕓 Session Prediction Log</div>
+  <h2>Prediction <em>History</em></h2>
+  <p>All predictions made in this session are logged here for review.</p>
+ </section>
+ <div class="dcard" style="margin-bottom:44px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+   <h3>Recent Predictions</h3>
+   <button onclick="loadHistory()" style="background:rgba(0,200,180,.1);border:1px solid var(--border);
+     color:var(--teal);padding:8px 16px;border-radius:8px;cursor:pointer;font-family:var(--font);font-size:12px">↻ Refresh</button>
+  </div>
+  <table class="hist-table">
+   <thead><tr>
+    <th>#</th><th>Timestamp</th><th>Age</th><th>Vaccine</th><th>Risk %</th><th>Level</th>
+   </tr></thead>
+   <tbody id="histBody">
+    <tr><td colspan="6" class="empty-hist">No predictions yet. Go to Predict tab to run analysis.</td></tr>
+   </tbody>
+  </table>
+ </div>
+</div><!-- tab-history -->
+
+<!-- ────────── DATASET TAB ────────── -->
+<div id="tab-dataset" class="tab-pane">
+ <section class="hero" style="padding:40px 0 30px">
+  <div class="hero-chip">🗃 10,000 Patient Records · 14 Columns</div>
+  <h2>Dataset <em>Preview</em></h2>
+  <p>Browse a sample of the synthetic patient dataset used to train the models.</p>
+ </section>
+ <div class="dcard" style="margin-bottom:44px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
+   <h3>Sample Records (First 10)</h3>
+   <span style="font-family:var(--mono);font-size:11px;color:var(--muted)">artifacts/dataset.csv</span>
+  </div>
+  <div class="ds-table-wrap">
+   <table class="ds-table" id="dsTable">
+    <thead><tr><th>Loading…</th></tr></thead>
+    <tbody></tbody>
+   </table>
+  </div>
+  <div style="margin-top:16px;font-size:12px;color:var(--muted)">
+   <strong style="color:var(--teal)">14 Features:</strong>
+   age, gender, vaccine_type, allergy, medical_history, previous_reaction, bmi,
+   immunocompromised, blood_group, dose_number, smoking_status, alcohol_use, num_medications, travel_history
+   &nbsp;→&nbsp; <strong style="color:var(--red)">adverse_reaction</strong> (target)
+  </div>
+ </div>
+</div><!-- tab-dataset -->
+
+</div><!-- container -->
+
+<footer>
+ <div class="container">
+  <strong>VaxGuard AI</strong> — Predicting Adverse Reactions to Vaccines Using Patient Data<br/>
+  <span style="opacity:.6">Python · Scikit-learn · Flask · 5 ML Models · 10,000 Samples · 14 Features</span><br/>
+  <span style="opacity:.35;font-size:11px;display:block;margin-top:6px">
+   ⚠ Educational / College ML Project — Not a clinical medical tool.
+  </span>
+ </div>
+</footer>
+
+<button class="back-to-top" id="btt" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+<script>
+const API = 'http://localhost:5001';
+
+// ── Tab switching ──
+function showTab(t) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + t).classList.add('active');
+  event.target.classList.add('active');
+  if (t === 'analytics') loadAnalytics();
+  if (t === 'history')   loadHistory();
+  if (t === 'dataset')   loadDataset();
+}
+
+// ── Range slider ──
+function updateRange(id, valId, unit) {
+  const v = parseFloat(document.getElementById(id).value).toFixed(1);
+  document.getElementById(valId).textContent = v + (unit||'');
+  const el = document.getElementById(id);
+  const min = parseFloat(el.min), max = parseFloat(el.max);
+  const pct = ((parseFloat(v) - min) / (max - min) * 100).toFixed(1);
+  el.style.setProperty('--pct', pct + '%');
+}
+
+// ── Scroll to top ──
+window.addEventListener('scroll', () => {
+  document.getElementById('btt').classList.toggle('visible', window.scrollY > 300);
+});
+
+// ── Load model info ──
+async function loadModelInfo() {
+  try {
+    const r = await fetch(`${API}/model-info`);
+    const d = await r.json();
+    const best = d.best_model;
+    const metrics = d.metrics;
+
+    // Stat strip accuracy
+    const bestAcc = metrics[best]?.accuracy;
+    if (bestAcc) document.getElementById('s-accuracy').textContent = bestAcc + '%';
+
+    // Model rows in predict tab
+    let html = '';
+    for (const [name, m] of Object.entries(metrics)) {
+      const isBest = name === best;
+      html += `<div class="model-row">
+        <span class="model-name${isBest?' best':''}">${name}</span>
+        <div class="m-badges">
+          <span class="mbadge acc">Acc ${m.accuracy}%</span>
+          <span class="mbadge f1">F1 ${m.f1_score}%</span>
+        </div>
+      </div>`;
+    }
+    document.getElementById('modelRows').innerHTML = html;
+
+    // Feature importance
+    const imp = d.feature_importance;
+    const maxV = Math.max(...Object.values(imp));
+    let fhtml = '';
+    for (const [name, val] of Object.entries(imp)) {
+      const w = (val / maxV * 100).toFixed(0);
+      fhtml += `<div class="firow">
+        <span class="fname">${name}</span>
+        <div class="fitrack"><div class="fifill" style="width:0%" data-w="${w}%"></div></div>
+        <span class="fipct">${val}%</span>
+      </div>`;
+    }
+    document.getElementById('featImp').innerHTML = fhtml;
+    setTimeout(() => {
+      document.querySelectorAll('.fifill').forEach(el => el.style.width = el.dataset.w);
+    }, 200);
+
+    window._modelData = d;
+  } catch(e) {
+    document.getElementById('modelRows').innerHTML = '<div style="color:var(--muted);font-size:12px">Start Flask server (python backend/app.py) to load live data.</div>';
+    loadDemoModelData();
+  }
+}
+
+function loadDemoModelData() {
+  const demo = {
+    'Random Forest':       {accuracy:67.0, f1_score:25.7, precision:58.3, recall:17.2, auc_roc:64.8, cv_mean:67.1, cv_std:0.4, confusion_matrix:[[1087,249],[337,327]]},
+    'Gradient Boosting':   {accuracy:67.5, f1_score:33.5, precision:57.1, recall:23.8, auc_roc:64.3, cv_mean:66.3, cv_std:0.5, confusion_matrix:[[1099,237],[318,346]]},
+    'Logistic Regression': {accuracy:68.5, f1_score:19.4, precision:59.1, recall:11.6, auc_roc:65.1, cv_mean:67.1, cv_std:0.5, confusion_matrix:[[1114,222],[348,316]]},
+    'Decision Tree':       {accuracy:65.9, f1_score:32.6, precision:50.2, recall:24.5, auc_roc:59.6, cv_mean:64.0, cv_std:0.9, confusion_matrix:[[1070,266],[333,331]]},
+    'K-Nearest Neighbors': {accuracy:65.3, f1_score:27.7, precision:53.1, recall:18.9, auc_roc:59.7, cv_mean:64.5, cv_std:0.4, confusion_matrix:[[1079,257],[350,314]]},
+  };
+  const demoFeatImp = {
+    'Previous Reaction':25.3,'Age':18.7,'Medical History':14.2,'BMI':12.8,
+    'Allergy':10.9,'Immunocompromised':7.1,'Medications Count':4.4,'Vaccine Type':2.8,
+    'Dose Number':1.5,'Blood Group':0.9,'Smoking':0.5,'Alcohol Use':0.4,'Travel History':0.3,'Gender':0.2
+  };
+  window._modelData = {best_model:'Gradient Boosting', metrics:demo, feature_importance:demoFeatImp,
+    dataset_stats:{total:10000,train:8000,test:2000,positive:3322,negative:6678,features:14,vaccine_types:14},
+    age_distribution:{'0–17':{total:1050,adverse:280},'18–35':{total:2900,adverse:620},'36–50':{total:2700,adverse:690},'51–65':{total:2200,adverse:780},'65+':{total:1150,adverse:530}},
+    vaccine_adverse_rate:{'COVID-19 mRNA':34.2,'Influenza':28.1,'Hepatitis B':30.5,'MMR':27.3,'HPV':26.8,'Typhoid':31.2,'Yellow Fever':37.1,'Meningococcal':33.4,'Pneumococcal':35.8,'Varicella':29.6,'COVID-19 Viral Vector':36.3,'Hepatitis A':28.9,'Rabies':32.4,'Japanese Encephalitis':38.1}
+  };
+
+  document.getElementById('s-accuracy').textContent = '67.5%';
+  let html = '';
+  for (const [name, m] of Object.entries(demo)) {
+    const isBest = name === 'Gradient Boosting';
+    html += `<div class="model-row">
+      <span class="model-name${isBest?' best':''}">${name}</span>
+      <div class="m-badges"><span class="mbadge acc">Acc ${m.accuracy}%</span><span class="mbadge f1">F1 ${m.f1_score}%</span></div>
+    </div>`;
+  }
+  document.getElementById('modelRows').innerHTML = html;
+
+  const maxV = Math.max(...Object.values(demoFeatImp));
+  let fhtml = '';
+  for (const [name, val] of Object.entries(demoFeatImp)) {
+    const w = (val/maxV*100).toFixed(0);
+    fhtml += `<div class="firow"><span class="fname">${name}</span>
+      <div class="fitrack"><div class="fifill" style="width:0%" data-w="${w}%"></div></div>
+      <span class="fipct">${val}%</span></div>`;
+  }
+  document.getElementById('featImp').innerHTML = fhtml;
+  setTimeout(() => {
+    document.querySelectorAll('.fifill').forEach(el => el.style.width = el.dataset.w);
+  }, 200);
+}
+
+// ── Analytics ──
+function loadAnalytics() {
+  const d = window._modelData;
+  if (!d) return;
+
+  const best = d.best_model;
+  const bm = d.metrics[best];
+  document.getElementById('cmModelName').textContent = best;
+  const cm = bm.confusion_matrix;
+  document.getElementById('cmTN').textContent = cm[0][0];
+  document.getElementById('cmFP').textContent = cm[0][1];
+  document.getElementById('cmFN').textContent = cm[1][0];
+  document.getElementById('cmTP').textContent = cm[1][1];
+  document.getElementById('prf').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px">
+      <div style="text-align:center;padding:10px;background:var(--card2);border-radius:10px">
+        <div style="font-family:var(--mono);font-size:18px;color:var(--teal)">${bm.precision}%</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">Precision</div>
+      </div>
+      <div style="text-align:center;padding:10px;background:var(--card2);border-radius:10px">
+        <div style="font-family:var(--mono);font-size:18px;color:var(--yellow)">${bm.recall}%</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">Recall</div>
+      </div>
+      <div style="text-align:center;padding:10px;background:var(--card2);border-radius:10px">
+        <div style="font-family:var(--mono);font-size:18px;color:var(--green)">${bm.f1_score}%</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">F1 Score</div>
+      </div>
+    </div>`;
+
+  // Age distribution
+  const ad = d.age_distribution;
+  const ageMax = Math.max(...Object.values(ad).map(v => (v.adverse/v.total*100)));
+  let ahtml = '';
+  for (const [grp, v] of Object.entries(ad)) {
+    const rate = (v.adverse/v.total*100).toFixed(1);
+    const w = (rate/ageMax*100).toFixed(0);
+    const clr = rate > 35 ? 'var(--red)' : rate > 25 ? 'var(--yellow)' : 'var(--green)';
+    ahtml += `<div class="bchart-row">
+      <span class="bchart-lbl">${grp}</span>
+      <div class="bchart-track"><div class="bchart-fill" style="width:0%;background:${clr}" data-w="${w}%">${rate}%</div></div>
+      <span class="bchart-pct">${rate}%</span>
+    </div>`;
+  }
+  document.getElementById('ageChart').innerHTML = ahtml;
+
+  // Vaccine rates
+  const vr = d.vaccine_adverse_rate;
+  const vrSorted = Object.entries(vr).sort((a,b) => b[1]-a[1]);
+  const vrMax = vrSorted[0][1];
+  let vhtml = '';
+  for (const [vacc, rate] of vrSorted) {
+    const w = (rate/vrMax*100).toFixed(0);
+    const clr = rate > 35 ? 'var(--red)' : rate > 30 ? 'var(--yellow)' : 'var(--green)';
+    const short = vacc.length > 16 ? vacc.substring(0,14)+'…' : vacc;
+    vhtml += `<div class="bchart-row">
+      <span class="bchart-lbl" title="${vacc}">${short}</span>
+      <div class="bchart-track"><div class="bchart-fill" style="width:0%;background:${clr}" data-w="${w}%">${rate}%</div></div>
+    </div>`;
+  }
+  document.getElementById('vaccChart').innerHTML = vhtml;
+
+  // Full model table
+  const metrics = d.metrics;
+  const best2 = d.best_model;
+  let rows = '';
+  for (const [name, m] of Object.entries(metrics)) {
+    const isBest = name === best2;
+    rows += `<tr style="${isBest?'background:rgba(0,200,180,.05)':''}">
+      <td style="color:${isBest?'var(--teal)':'var(--text)'}${isBest?';font-weight:600':''}">
+        ${name}${isBest?' ⭐':''}
+      </td>
+      <td>${m.accuracy}%</td><td>${m.precision}%</td><td>${m.recall}%</td>
+      <td>${m.f1_score}%</td><td>${m.auc_roc}%</td>
+      <td>${m.cv_mean}%</td><td>±${m.cv_std}%</td>
+    </tr>`;
+  }
+  document.querySelector('#fullMetrics tbody').innerHTML = rows;
+
+  // Dataset stats
+  const ds = d.dataset_stats;
+  document.getElementById('dsStats').innerHTML = `
+    <div style="background:var(--card2);border-radius:12px;padding:16px;text-align:center">
+      <div style="font-family:var(--serif);font-size:28px;color:var(--teal)">${ds.total?.toLocaleString()}</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.8px">Total Samples</div>
+    </div>
+    <div style="background:var(--card2);border-radius:12px;padding:16px;text-align:center">
+      <div style="font-family:var(--serif);font-size:28px;color:var(--red)">${ds.positive?.toLocaleString()}</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.8px">Adverse Cases (${(ds.positive/ds.total*100).toFixed(1)}%)</div>
+    </div>
+    <div style="background:var(--card2);border-radius:12px;padding:16px;text-align:center">
+      <div style="font-family:var(--serif);font-size:28px;color:var(--green)">${ds.negative?.toLocaleString()}</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.8px">No Reaction (${(ds.negative/ds.total*100).toFixed(1)}%)</div>
+    </div>
+    <div style="background:var(--card2);border-radius:12px;padding:16px;text-align:center">
+      <div style="font-family:var(--serif);font-size:28px;color:var(--yellow)">${ds.features}</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.8px">Input Features</div>
+    </div>`;
+
+  // Animate bars
+  setTimeout(() => {
+    document.querySelectorAll('.bchart-fill').forEach(el => el.style.width = el.dataset.w);
+  }, 100);
+}
+
+// ── History ──
+async function loadHistory() {
+  try {
+    const r = await fetch(`${API}/history`);
+    const d = await r.json();
+    renderHistory(d.history);
+  } catch(e) {
+    renderHistory(window._localHistory || []);
+  }
+}
+function renderHistory(hist) {
+  if (!hist || !hist.length) {
+    document.getElementById('histBody').innerHTML = '<tr><td colspan="6" class="empty-hist">No predictions yet. Go to Predict tab to run analysis.</td></tr>';
+    return;
+  }
+  document.getElementById('histBody').innerHTML = hist.map((h, i) => `
+    <tr>
+      <td style="font-family:var(--mono);color:var(--muted)">${i+1}</td>
+      <td style="font-size:11px;color:var(--muted)">${h.timestamp ? new Date(h.timestamp).toLocaleString() : '—'}</td>
+      <td>${h.age}</td>
+      <td style="font-size:12px">${h.vaccine||h.vaccine_type||'—'}</td>
+      <td style="font-family:var(--mono)">${h.risk}%</td>
+      <td><span class="risk-badge rb-${(h.level||'').toLowerCase()}">${h.level}</span></td>
+    </tr>`).join('');
+}
+
+// ── Dataset ──
+async function loadDataset() {
+  try {
+    const r = await fetch(`${API}/dataset-sample`);
+    const d = await r.json();
+    const cols = d.columns;
+    const rows = d.sample;
+    document.querySelector('#dsTable thead').innerHTML = '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>';
+    document.querySelector('#dsTable tbody').innerHTML = rows.map(row =>
+      '<tr>' + cols.map(c => {
+        const v = row[c];
+        if (c === 'adverse_reaction') return `<td class="${v?'adv-yes':'adv-no'}">${v?'YES':'NO'}</td>`;
+        return `<td>${typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(1) : v}</td>`;
+      }).join('') + '</tr>'
+    ).join('');
+  } catch(e) {
+    document.querySelector('#dsTable thead').innerHTML = '<tr><th>Cannot load — start Flask server</th></tr>';
+    document.querySelector('#dsTable tbody').innerHTML = '';
+  }
+}
+
+// ── Predict ──
+async function doPred() {
+  const btn = document.getElementById('pBtn');
+  const spin = document.getElementById('spin');
+  const btxt = document.getElementById('btnTxt');
+  const err  = document.getElementById('errMsg');
+  btn.disabled = true; spin.style.display = 'block'; btxt.textContent = 'Analysing…'; err.style.display = 'none';
+
+  const payload = {
+    age:              parseInt(document.getElementById('age').value),
+    bmi:              parseFloat(document.getElementById('bmi').value),
+    gender:           document.querySelector('input[name=gender]:checked').value,
+    vaccine_type:     document.getElementById('vaccine_type').value,
+    allergy:          document.getElementById('allergy').value,
+    medical_history:  document.getElementById('medical_history').value,
+    blood_group:      document.getElementById('blood_group').value,
+    dose_number:      parseInt(document.querySelector('input[name=dose]:checked').value),
+    previous_reaction:parseInt(document.querySelector('input[name=prev]:checked').value),
+    immunocompromised:parseInt(document.querySelector('input[name=immuno]:checked').value),
+    smoking_status:   parseInt(document.querySelector('input[name=smoke]:checked').value),
+    alcohol_use:      parseInt(document.querySelector('input[name=alco]:checked').value),
+    num_medications:  parseInt(document.getElementById('num_medications').value),
+    travel_history:   parseInt(document.querySelector('input[name=travel]:checked').value),
+  };
+
+  let result;
+  try {
+    const r = await fetch(`${API}/predict`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    result = await r.json();
+  } catch(e) {
+    err.style.display = 'block';
+    result = demoPredict(payload);
+    result._demo = true;
+  }
+
+  // save local history
+  if (!window._localHistory) window._localHistory = [];
+  window._localHistory.unshift({
+    timestamp: new Date().toISOString(),
+    age: payload.age,
+    vaccine: payload.vaccine_type,
+    risk: result.risk_percent,
+    level: result.risk_level,
+  });
+
+  renderResult(result);
+  btn.disabled = false; spin.style.display = 'none'; btxt.textContent = '🔬 Run Prediction';
+}
+
+function demoPredict(p) {
+  let risk = 12;
+  if (p.age > 65) risk += 22; else if (p.age < 5) risk += 18;
+  if (p.allergy !== 'None') { risk += 20; if (p.allergy === 'Multiple') risk += 12; }
+  if (p.medical_history !== 'None') { risk += 15; if (['HIV/AIDS','Cancer','Autoimmune'].includes(p.medical_history)) risk += 10; }
+  if (p.previous_reaction) risk += 28;
+  if (p.immunocompromised) risk += 20;
+  if (p.bmi > 35) risk += 12;
+  if (p.bmi > 40) risk += 8;
+  if (p.smoking_status) risk += 8;
+  if (p.alcohol_use) risk += 6;
+  if (p.num_medications > 5) risk += 10;
+  if (p.dose_number === 1) risk += 5;
+  if (p.travel_history) risk += 4;
+  risk = Math.min(95, risk);
+  const level = risk < 25 ? 'Low' : risk < 55 ? 'Moderate' : 'High';
+  const color = risk < 25 ? 'green' : risk < 55 ? 'yellow' : 'red';
+  const advice = risk < 25
+    ? 'Low adverse-reaction risk. Proceed with standard vaccination protocol. Monitor for 15–30 min post-injection.'
+    : risk < 55
+    ? 'Moderate risk. Consult physician before vaccination. 30–60 min extended observation recommended.'
+    : 'High risk. Specialist consultation strongly advised. Consider allergy panel and pre-medication.';
+  const rf = [];
+  if (p.age > 65) rf.push({label:'Age > 65 (elderly)', weight:'high'});
+  if (p.allergy !== 'None') rf.push({label:`Allergy: ${p.allergy}`, weight:'high'});
+  if (p.medical_history !== 'None') rf.push({label:`Condition: ${p.medical_history}`, weight:'medium'});
+  if (p.previous_reaction) rf.push({label:'Prior adverse reaction', weight:'high'});
+  if (p.immunocompromised) rf.push({label:'Immunocompromised', weight:'high'});
+  if (p.bmi > 35) rf.push({label:`Obesity (BMI ${p.bmi})`, weight:'medium'});
+  if (p.smoking_status) rf.push({label:'Active smoker', weight:'low'});
+  const pf = [];
+  if (!p.previous_reaction && !p.immunocompromised && p.allergy === 'None') pf.push('No major comorbidities');
+  if (p.age >= 5 && p.age <= 50) pf.push('Age in lower-risk range');
+  if (p.bmi < 25) pf.push('Healthy BMI');
+  if (!p.smoking_status) pf.push('Non-smoker');
+  return {risk_percent:risk, safe_percent:100-risk, risk_level:level, risk_color:color, advice,
+          risk_factors:rf, protective_factors:pf, model_used:'Demo Mode', confidence:Math.round(45+risk*.4)};
+}
+
+function renderResult(res) {
+  const colorMap = {green:'#02C39A', yellow:'#f9c74f', red:'#ef4060'};
+  const emojiMap = {Low:'✅', Moderate:'⚠️', High:'🚨'};
+  const c = res.risk_color;
+  const color = colorMap[c];
+  const r = res.risk_percent;
+  const circ = 2 * Math.PI * 48;
+  const dash = (r / 100) * circ;
+
+  const rfHtml = (res.risk_factors || []).length
+    ? res.risk_factors.map(f => {
+        const cls = f.weight === 'high' ? 'risk' : f.weight === 'medium' ? 'warn' : 'protect';
+        return `<span class="chip ${cls}">⚑ ${f.label}</span>`;
+      }).join('')
+    : '<span class="chip protect">✓ No significant risk factors</span>';
+
+  const pfHtml = (res.protective_factors || []).map(p => `<span class="chip protect">✓ ${p}</span>`).join('') || '';
+
+  const demoNote = res._demo ? `<div style="font-size:10px;color:var(--muted);text-align:center;margin-top:10px;opacity:.6">⚡ Demo mode — start Flask server for model predictions</div>` : '';
+
+  const html = `
+    <div class="risk-hdr">
+      <div class="risk-ico ${c}">${emojiMap[res.risk_level]||'🔬'}</div>
+      <div>
+        <div class="risk-title">${res.risk_level} Risk Detected</div>
+        <div class="risk-sub">Model: ${res.model_used||'Gradient Boosting'} &nbsp;·&nbsp; Confidence: ${res.confidence||'—'}%</div>
+      </div>
+    </div>
+
+    <div class="gauge-wrap">
+      <div class="gauge-svg-wrap">
+        <svg width="120" height="120" viewBox="0 0 120 120" style="transform:rotate(-90deg)">
+          <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="9"/>
+          <circle cx="60" cy="60" r="48" fill="none" stroke="${color}" stroke-width="9"
+            stroke-linecap="round" id="garc"
+            style="stroke-dasharray:0 ${circ};transition:stroke-dasharray .9s cubic-bezier(.34,1.56,.64,1)"/>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-pct" id="gpct">0%</span>
+          <span class="gauge-lbl">Risk</span>
+        </div>
+      </div>
+      <div class="gauge-bars">
+        <div class="brow">
+          <div class="brow-lbl"><span>Adverse Reaction Probability</span><span id="rv">${r}%</span></div>
+          <div class="btrack"><div class="bfill" id="rb" style="width:0%;background:${color}"></div></div>
+        </div>
+        <div class="brow">
+          <div class="brow-lbl"><span>No Adverse Reaction</span><span>${res.safe_percent}%</span></div>
+          <div class="btrack"><div class="bfill" style="width:${res.safe_percent}%;background:var(--teal2)"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="advice">💡 ${res.advice}</div>
+
+    <div class="factors-wrap" style="margin-top:16px">
+      <h5>⚠ Risk Factors Identified</h5>${rfHtml}
+    </div>
+    ${pfHtml ? `<div class="factors-wrap" style="margin-top:10px"><h5>✅ Protective Factors</h5>${pfHtml}</div>` : ''}
+
+    <div class="conf-row">
+      <span>Model Confidence</span>
+      <span class="conf-val">${res.confidence||'—'}%</span>
+    </div>
+    ${demoNote}`;
+
+  const card = document.getElementById('rcard');
+  card.innerHTML = html;
+  card.classList.add('show');
+
+  setTimeout(() => {
+    document.getElementById('garc').style.strokeDasharray = `${dash} ${circ - dash}`;
+    document.getElementById('rb').style.width = r + '%';
+    let cur = 0;
+    const iv = setInterval(() => {
+      cur = Math.min(cur + r / 35, r);
+      document.getElementById('gpct').textContent = Math.round(cur) + '%';
+      if (cur >= r) clearInterval(iv);
+    }, 20);
+  }, 80);
+}
+
+// ── Init ──
+loadModelInfo();
+</script>
+</body>
+</html>
